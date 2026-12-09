@@ -1,9 +1,9 @@
-from urllib.error import HTTPError
 import pandas as pd 
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 import os
+import sys
 from tqdm import tqdm
 import sqlite3
 from contextlib import closing
@@ -32,6 +32,7 @@ sql_db_path = params_list_full['chemo-info-fetching']['sql_db_path']
 sql_path = os.path.join(sql_db_path + sql_db_name)
 
 gnps_id = params_list_full['chemo-info-fetching']['gnps_id']
+npclassifier_url = params_list_full['chemo-info-fetching'].get('npclassifier_url', 'https://npclassifier.gnps2.org/classify')
 
 Path(sql_db_path).mkdir(parents=True, exist_ok=True)
 
@@ -113,20 +114,20 @@ def update_sqldb(dataframe, sql_path, fallback_keys):
         connection.executemany(f'INSERT INTO structures_metadata ({columns}) VALUES ({placeholders})',
                                dataframe.itertuples(index=False, name=None))
 
-def get_NPC(short_ik_smiles_query, db_ik, processed_ik, npc_api = "https://npclassifier.ucsd.edu/classify?smiles="):   
+def get_NPC(short_ik_smiles_query, db_ik, processed_ik, npc_api = npclassifier_url):
     for sik, smiles in tqdm(short_ik_smiles_query.items(), leave=False):
         if (sik not in processed_ik) & (sik not in db_ik):
             processed_ik[sik] = {}
             processed_ik[sik]['smiles'] = smiles
-            url = npc_api + smiles
+            url = npc_api + '?smiles=' + smiles
             seperator = "|"
             try:
-                response = requests.get(url)
-            except HTTPError:
-                processed_ik[sik]['npc_pathway'] = 'unknown'
-                processed_ik[sik]['npc_superclass'] = 'unknown'
-                processed_ik[sik]['npc_class'] = 'unknown'
-                continue                        
+                response = requests.get(url, timeout=60)
+                # The classifier answers 500 to a structure it cannot parse, recorded as unknown below
+                if response.status_code != 500:
+                    response.raise_for_status()
+            except requests.RequestException as error:
+                sys.exit(f'NPClassifier at {npc_api} did not answer, no structure metadata written ({error})')
             try:
                 data = response.json()
             except ValueError:  
