@@ -3,6 +3,8 @@ import json
 import runpy
 import shutil
 import sqlite3
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -38,9 +40,10 @@ WIKIDATA_ETHANOL = json.dumps(
 def fetcher(tmp_path, monkeypatch):
     """Run the fetcher on one SIRIUS annotation of ethanol against a fake classifier.
 
-    ``run(classifier, endpoint=None)`` executes the script. ``classifier`` receives
-    each request sent to the classifier and returns ``(status, body)`` or raises.
-    ``endpoint`` is written to ``params/user.yml`` when given.
+    ``run(classifier, endpoint=None)`` executes the script and returns its globals.
+    ``classifier`` receives each request sent to the classifier and returns
+    ``(status, body)`` or raises. ``endpoint`` is written to ``params/user.yml``
+    when given.
     """
     script = tmp_path / "module" / "src" / SCRIPT.name
     script.parent.mkdir(parents=True)
@@ -84,7 +87,7 @@ def fetcher(tmp_path, monkeypatch):
             return response
 
         monkeypatch.setattr(requests.Session, "send", send)
-        runpy.run_path(str(script), run_name="__main__")
+        return runpy.run_path(str(script), run_name="__main__")
 
     return run, database
 
@@ -147,6 +150,34 @@ def test_unanswering_endpoint_stops_the_stage_without_writing(fetcher, failure):
     assert "http://classifier.example/classify" in message
     assert "\n" not in message
     assert not database.exists()
+
+
+def test_rate_limited_request_is_retried_without_retry_after(fetcher, monkeypatch):
+    run, _ = fetcher
+    session = run(lambda request: (200, ETHANOL_CLASSES))["session"]
+    monkeypatch.undo()
+    statuses = [429, 200]
+    served = []
+
+    class RateLimited(BaseHTTPRequestHandler):
+        def do_GET(self):
+            status = statuses[len(served)]
+            served.append(status)
+            self.send_response(status)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *arguments):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), RateLimited) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            response = session.get(f"http://127.0.0.1:{server.server_port}/sparql", timeout=5)
+        finally:
+            server.shutdown()
+    assert response.status_code == 200
+    assert served == [429, 200]
 
 
 def test_structure_the_classifier_cannot_parse_is_recorded_as_unknown(fetcher):
