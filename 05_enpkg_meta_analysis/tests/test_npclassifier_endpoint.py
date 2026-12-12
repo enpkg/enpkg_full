@@ -4,7 +4,7 @@ import runpy
 import shutil
 import sqlite3
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
@@ -36,24 +36,25 @@ WIKIDATA_ETHANOL = json.dumps(
 
 @pytest.fixture
 def fetcher(tmp_path, monkeypatch):
-    """Run the fetcher on one SIRIUS annotation of ethanol against a fake classifier.
+    """Run the fetcher on one SIRIUS annotation against a fake classifier.
 
-    ``run(classifier, endpoint=None)`` executes the script. ``classifier`` receives
-    each request sent to the classifier and returns ``(status, body)`` or raises.
-    ``endpoint`` is written to ``params/user.yml`` when given.
+    ``run(classifier, endpoint=None, smiles="CCO")`` executes the script. ``classifier``
+    receives each request sent to the classifier and returns ``(status, body)`` or
+    raises. ``endpoint`` is written to ``params/user.yml`` when given. ``smiles`` is
+    the structure of the annotation, ethanol by default.
     """
     script = tmp_path / "module" / "src" / SCRIPT.name
     script.parent.mkdir(parents=True)
     shutil.copyfile(SCRIPT, script)
     workspace = tmp_path / "samples" / "sample" / "pos" / "sample_WORKSPACE_SIRIUS"
     workspace.mkdir(parents=True)
-    (workspace / "compound_identifications.tsv").write_text(
-        "InChIkey2D\tsmiles\nLFQSCWFLJHTTHZ\tCCO\n"
-    )
     database = tmp_path / "structures.db"
     monkeypatch.chdir(tmp_path)
 
-    def run(classifier, endpoint=None):
+    def run(classifier, endpoint=None, smiles="CCO"):
+        (workspace / "compound_identifications.tsv").write_text(
+            f"InChIkey2D\tsmiles\nLFQSCWFLJHTTHZ\t{smiles}\n"
+        )
         fetching = {
             "sql_db_path": f"{tmp_path}/",
             "sql_db_name": database.name,
@@ -121,6 +122,28 @@ def test_endpoint_is_read_from_user_parameters(fetcher):
 
     run(classifier, endpoint="http://classifier.example/classify")
     assert requested == ["http://classifier.example/classify?smiles=CCO"]
+
+
+@pytest.mark.parametrize(
+    "smiles",
+    [
+        "C[N+](C)(C)C",
+        "CC#N",
+        "C%10CCCCC%10",
+        "N[C@@H](C)C(=O)O",
+        "F/C=C\\F",
+    ],
+)
+def test_smiles_reaches_the_classifier_unaltered(fetcher, smiles):
+    run, _ = fetcher
+    received = []
+
+    def classifier(request):
+        received.append(parse_qs(urlsplit(request.url).query))
+        return 200, ETHANOL_CLASSES
+
+    run(classifier, smiles=smiles)
+    assert received == [{"smiles": [smiles]}]
 
 
 @pytest.mark.parametrize(
