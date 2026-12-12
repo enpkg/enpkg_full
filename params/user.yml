@@ -82,6 +82,7 @@ chemo-info-fetching:
   sql_db_name: structures_metadata.db
   sql_db_path: ../sql_db/
   gnps_id: # GNPS id. Only fill if you have been launching a global GNPS id job
+  npclassifier_url: https://npclassifier.gnps2.org/classify # NPClassifier endpoint, queried as <npclassifier_url>?smiles=<SMILES>
 
 memo:
   output: memo_matrix # required=True, help="Output name to use for the generated MEMO matrix", type= str
