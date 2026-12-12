@@ -1,3 +1,5 @@
+import os
+
 import pandas as pd
 import numpy as np
 
@@ -151,3 +153,18 @@ def annotation_table_formatter_no_taxo(input_df, min_score_taxo_ms1, min_score_c
 
     return dt_output_flat, dt_output_cyto
 
+
+def load_taxo_metadata(repository_path, sample_dir):
+    """Load the taxonomy that the taxonomy enhancer wrote for one sample
+
+    Args:
+        repository_path (str): Directory holding one folder per sample
+        sample_dir (str): Name of the sample folder
+
+    Returns:
+        taxo_metadata (DataFrame or None): The content of taxo_output/<sample_dir>_taxo_metadata.tsv, or None when the sample has no such file
+    """
+    taxo_metadata_path = os.path.join(repository_path, sample_dir, 'taxo_output', sample_dir + '_taxo_metadata.tsv')
+    if not os.path.isfile(taxo_metadata_path):
+        return None
+    return pd.read_csv(taxo_metadata_path, sep='\t')

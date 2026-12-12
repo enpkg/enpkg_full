@@ -16,7 +16,7 @@ from spectral_lib_matcher import spectral_matching
 from molecular_networking import generate_mn
 from ms1_matcher import ms1_matcher
 from reweighting_functions import taxonomical_reponderator, chemical_reponderator
-from helpers import top_N_slicer, annotation_table_formatter_taxo, annotation_table_formatter_no_taxo
+from helpers import top_N_slicer, annotation_table_formatter_taxo, annotation_table_formatter_no_taxo, load_taxo_metadata
 from plotter import plotter_count, plotter_intensity
 from formatters import feature_intensity_table_formatter
 
@@ -165,17 +165,7 @@ for sample_dir in samples_dir:
     feature_table_path = os.path.join(repository_path,sample_dir, ionization_mode, sample_dir + '_features_quant_' + ionization_mode + '.csv')
     feature_table = pd.read_csv(feature_table_path, sep=',')
         
-    try:
-        for file in os.listdir(os.path.join(repository_path, sample_dir, 'taxo_output')):
-            if file.endswith("_taxo_metadata.tsv"):
-                taxo_metadata_path = os.path.join(repository_path, sample_dir, 'taxo_output', file)
-            else:
-                pass
-        taxo_metadata = pd.read_csv(taxo_metadata_path, sep='\t')       
-    except FileNotFoundError:
-        taxo_metadata = None
-    except IndexError:
-        taxo_metadata = None
+    taxo_metadata = load_taxo_metadata(repository_path, sample_dir)
 
     print('''
     Treating file: ''' + sample_dir
