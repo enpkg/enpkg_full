@@ -100,7 +100,7 @@ def test_sirius_reports_contribute_distinct_keys_alongside_isdb(enrichment, curr
         (workspace / report).write_text('InChIkey2D\tsmiles\n' + body)
 
     def respond(request):
-        if request.url.startswith('https://npclassifier.ucsd.edu/'):
+        if request.url.startswith('https://npclassifier.gnps2.org/'):
             return 200, {'pathway_results': [], 'superclass_results': [], 'class_results': []}
         return 200, {'results': {'bindings': []}}
 
