@@ -3,6 +3,7 @@ import numpy as np
 from pandas import json_normalize
 import requests
 import os
+import sys
 from taxo_resolver import *
 from pathlib import Path
 import argparse
@@ -12,6 +13,10 @@ import git
 import opentree
 from opentree import OT
 
+WIKIDATA_HEADERS = {
+    "User-Agent": "ENPKG (https://github.com/enpkg/enpkg_full)",
+    "Accept": "application/sparql-results+json",
+}
 
 
 def wd_taxo_fetcher_from_ott(url: str, ott_id: int):
@@ -25,9 +30,12 @@ def wd_taxo_fetcher_from_ott(url: str, ott_id: int):
     }}
     """
 
-    r = requests.get(url, params={"format": "json", "query": query}, timeout=10)
-
-    data = r.json()
+    try:
+        r = requests.get(url, params={"format": "json", "query": query}, headers=WIKIDATA_HEADERS, timeout=30)
+        r.raise_for_status()
+        data = r.json()
+    except requests.RequestException as error:
+        sys.exit(f"Wikidata at {url} did not answer for OTT id {ott_id}, no taxonomy written ({error})")
     results = pd.DataFrame.from_dict(data).results.bindings
     df = json_normalize(results)
     if len(df) == 0:
@@ -92,11 +100,13 @@ if __name__ == "__main__":
             continue
         if pd.isna(metadata["source_taxon"][0]) is False:
             path_to_results_folders = os.path.join(path, directory, "taxo_output/")
-            if (os.path.isdir(path_to_results_folders)) & (force_res is False):
+            path_taxo_df = os.path.join(
+                path_to_results_folders, directory + "_taxo_metadata.tsv"
+            )
+            if (os.path.isfile(path_taxo_df)) & (force_res is False):
                 print(f"sample {directory} already processed")
                 continue
-            if not os.path.isdir(path_to_results_folders):
-                os.makedirs(path_to_results_folders)
+            os.makedirs(path_to_results_folders, exist_ok=True)
             print(f"processing sample {directory}")
             taxo_df = taxa_lineage_appender(
                 metadata, "source_taxon", True, path_to_results_folders, directory
@@ -106,9 +116,6 @@ if __name__ == "__main__":
                 no_match.append(directory)
                 continue
             wd_df = wd_taxo_fetcher_from_ott(url, taxo_df["ott_id"][0])
-            path_taxo_df = os.path.join(
-                path_to_results_folders, directory + "_taxo_metadata.tsv"
-            )
             taxo_df.join(wd_df).to_csv(path_taxo_df, sep="\t")
 
             with open(
