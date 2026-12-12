@@ -45,7 +45,7 @@ def _build_session(max_retries=3, backoff_factor=1.0):
         read=max_retries,
         connect=max_retries,
         backoff_factor=backoff_factor,
-        status_forcelist=(500, 502, 503, 504),
+        status_forcelist=(429, 500, 502, 503, 504),
         allowed_methods=frozenset(['GET'])
     )
     session = requests.Session()
