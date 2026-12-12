@@ -119,10 +119,9 @@ def get_NPC(short_ik_smiles_query, db_ik, processed_ik, npc_api = npclassifier_u
         if (sik not in processed_ik) & (sik not in db_ik):
             processed_ik[sik] = {}
             processed_ik[sik]['smiles'] = smiles
-            url = npc_api + '?smiles=' + smiles
             seperator = "|"
             try:
-                response = requests.get(url, timeout=60)
+                response = requests.get(npc_api, params={'smiles': smiles}, timeout=60)
                 # The classifier answers 500 to a structure it cannot parse, recorded as unknown below
                 if response.status_code != 500:
                     response.raise_for_status()
